@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Doctor Interface - Smart Clinic</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    body { font-family: 'Segoe UI', sans-serif; background: #f0f4f8; padding: 20px; }
+    h1 { color: #22c55e; text-align: center; }
+    .card { background: #fff; border-radius: 12px; box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+            padding: 20px; margin: 20px auto; max-width: 600px; }
+    label { font-weight: bold; display: block; margin-top: 10px; }
+    input, textarea, select, button { width: 100%; padding: 10px; margin-top: 8px; border-radius: 6px; border: 1px solid #ccc; font-size: 1rem; }
+    
+    /* Buttons */
+    button { background: #22c55e; color: #fff; border: none; cursor: pointer; font-weight: bold; transition: background 0.2s ease, transform 0.2s ease; }
+    button:hover { background: #16a34a; transform: scale(1.02); }
+
+    /* Green styled select */
+    select {
+      border: 1px solid #22c55e;
+      background-color: #f0fff4;
+      color: #065f46;
+      font-weight: bold;
+      cursor: pointer;
+      appearance: none;
+      -webkit-appearance: none;
+      -moz-appearance: none;
+      background-image: url("data:image/svg+xml;charset=US-ASCII,%3Csvg%20width%3D'10'%20height%3D'5'%20viewBox%3D'0%200%2010%205'%20xmlns%3D'http://www.w3.org/2000/svg'%3E%3Cpath%20d%3D'M0%200l5%205%205-5z'%20fill%3D'%23065f46'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 10px center;
+      background-size: 10px 5px;
+    }
+    select:hover { background-color: #dcfce7; }
+
+    textarea { resize: vertical; }
+
+    .output { margin-top: 15px; background: #f9fafb; border: 1px solid #ddd; border-radius: 8px; padding: 15px; }
+  </style>
+</head>
+<body>
+  <h1>Doctor Dashboard</h1>
+
+  <!-- Patient section -->
+  <div class="card">
+    <label for="patientId">Enter Patient Unique ID or Alias</label>
+    <input type="text" id="patientId" placeholder="Example: 5297 or 01157095297">
+    <button id="fetchBtn">Fetch Patient Data</button>
+    <div class="output" id="patientInfo">No patient data yet.</div>
+  </div>
+
+  <!-- Prescription section -->
+  <div class="card" id="prescriptionCard" style="display:none;">
+    <h3>Assign Medicine</h3>
+    <label for="medicineName">Medicine Name</label>
+    <select id="medicineName" required>
+      <option value="">-- Select Medicine --</option>
+      <option value="Paracetamol">Paracetamol</option>
+      <option value="Topical Ointment">Topical Ointment</option>
+      <option value="Ibuprofen">Ibuprofen</option>
+      <option value="Cetirizine">Cetirizine</option>
+      <option value="Loratadine">Loratadine</option>
+      <option value="ORS">ORS</option>
+      <option value="Cough Syrup">Cough Syrup</option>
+      <option value="Vitamin C">Vitamin C</option>
+      <option value="Antacid Tablet">Antacid Tablet</option>
+      <option value="Chlorpheniramine">Chlorpheniramine</option>
+    </select>
+
+    <label for="medicineDose">Dose</label>
+    <input type="text" id="medicineDose" placeholder="e.g. 500mg">
+
+    <label for="medicineUsage">Usage / Notes</label>
+    <textarea id="medicineUsage" placeholder="e.g. Fever, headache"></textarea>
+
+    <button id="confirmBtn">Confirm & Upload</button>
+    <div class="output" id="statusMsg"></div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/9.6.1/firebase-app.js";
+    import { getDatabase, ref, get, set } from "https://www.gstatic.com/firebasejs/9.6.1/firebase-database.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyDU2RWkps0wf7HJXgZy1a9u5_zOL5wp9J4",
+      authDomain: "smartclinic-f5263.firebaseapp.com",
+      databaseURL: "https://smartclinic-f5263-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "smartclinic-f5263",
+      storageBucket: "smartclinic-f5263.appspot.com",
+      messagingSenderId: "1085965413958",
+      appId: "1:1085965413958:web:18be38ec0f29686e36e447"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+
+    let currentPatientId = null;
+
+    function showPrescriptionCard(show) {
+      document.getElementById("prescriptionCard").style.display = show ? "block" : "none";
+    }
+
+    async function fetchPatient(inputId) {
+      try {
+        const directSnap = await get(ref(db, "patients/" + inputId));
+        if (directSnap.exists()) {
+          const p = directSnap.val();
+          currentPatientId = inputId;
+          document.getElementById("patientInfo").innerHTML = `
+            <p><b>Name:</b> ${p.name ?? "-"}</p>
+            <p><b>Phone:</b> ${p.phone ?? "-"}</p>
+            <p><b>Email:</b> ${p.email ?? "-"}</p>
+          `;
+          showPrescriptionCard(true);
+          return;
+        }
+
+        const aliasSnap = await get(ref(db, "patientAlias/" + inputId));
+        const resolvedId = aliasSnap.exists() ? aliasSnap.val() : null;
+
+        if (resolvedId) {
+          const resolvedSnap = await get(ref(db, "patients/" + resolvedId));
+          if (resolvedSnap.exists()) {
+            const p = resolvedSnap.val();
+            currentPatientId = resolvedId;
+            document.getElementById("patientInfo").innerHTML = `
+              <p><b>Name:</b> ${p.name ?? "-"}</p>
+              <p><b>Phone:</b> ${p.phone ?? "-"}</p>
+              <p><b>Email:</b> ${p.email ?? "-"}</p>
+            `;
+            showPrescriptionCard(true);
+            return;
+          }
+        }
+
+        currentPatientId = null;
+        document.getElementById("patientInfo").textContent = "⚠️ Unique ID not found.";
+        showPrescriptionCard(false);
+      } catch (err) {
+        currentPatientId = null;
+        document.getElementById("patientInfo").textContent = "❌ Error: " + err.message;
+        showPrescriptionCard(false);
+      }
+    }
+
+    async function uploadPrescription() {
+      if (!currentPatientId) {
+        document.getElementById("statusMsg").textContent = "⚠️ No patient selected.";
+        return;
+      }
+
+      const medName = document.getElementById("medicineName").value.trim();
+      const medDose = document.getElementById("medicineDose").value.trim();
+      const medUsage = document.getElementById("medicineUsage").value.trim();
+
+      if (!medName || !medDose) {
+        document.getElementById("statusMsg").textContent = "⚠️ Please fill in medicine details.";
+        return;
+      }
+
+      try {
+        await set(ref(db, "patients/" + currentPatientId + "/prescription"), {
+          name: medName,
+          dose: medDose,
+          usage: medUsage,
+          assignedBy: "Doctor",
+          assignedAt: new Date().toISOString()
+        });
+        document.getElementById("statusMsg").textContent = "✅ Prescription uploaded successfully!";
+      } catch (err) {
+        document.getElementById("statusMsg").textContent = "❌ Error: " + err.message;
+      }
+    }
+
+    document.getElementById("fetchBtn").addEventListener("click", () => {
+      const id = document.getElementById("patientId").value.trim();
+      if (id) fetchPatient(id);
+    });
+
+    document.getElementById("confirmBtn").addEventListener("click", uploadPrescription);
+  </script>
+</body>
+</html>
